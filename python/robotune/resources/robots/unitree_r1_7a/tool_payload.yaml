@@ -1,0 +1,13 @@
+# Bodies rigidly attached to Link7 (its frame), merged into the model by tools/gen_model.py.
+# DEX1-1 payload: weighed mass (547 g), CAD centre of mass scaled to match,
+# rotational inertia from a solid cylinder (r 35 mm, 120 mm along Link7 -Y). Gravity only needs mass and COM.
+- name: dex1_gripper
+  mass: 0.547
+  com: [6.848746937903477e-05, -0.10766669202435429, -7.3432621264515995e-06]
+  inertia: [0.00082391875, 0.0, 0.0, 0.00033503750000000006, 0.0, 0.00082391875]
+  source: 'mass: weighed; COM: CAD scaled to the measured 547 g; inertia: cylinder estimate'
+- name: dex1_adapter
+  mass: 0.003
+  com: [0.0, -0.04873612, 0.0]
+  inertia: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+  source: weighed

@@ -1,0 +1,132 @@
+# Copyright (c) 2026 Black AI Inc.
+# SPDX-License-Identifier: MIT
+# robotune SDK base configuration: settings that apply to any arm.
+#
+# Layers, later ones win:
+#   1. this file
+#   2. the robot profile named by `robot:` (robots/<name>/robot.yaml, or a path to a profile directory/file)
+#   3. ~/.config/robotune/robotune.yaml (loaded automatically: your site settings, e.g. calibration_file, port)
+#   4. a file passed to Arm("my.yaml") or $ROBOTUNE_CONFIG
+#   5. Arm(overrides={...})
+# Per-joint settings take one number (used for every joint) or a list with one value per joint.
+# Relative paths are resolved against the file that sets them.
+
+robot: unitree_r1_7a        # default robot; see `robotune robots` for the bundled profiles
+
+arm:
+  driver: unitree_serial    # unitree_serial | mit_can | piper_can (see the robot profile for bus settings)
+
+control:
+  rate_hz: 200
+  rt_priority: 80       # SCHED_FIFO when permitted (needs rtprio limit or CAP_SYS_NICE); 0 = off
+  kp: 100                   # joint stiffness (N*m/rad), per joint
+  kd: 1.0                   # joint damping (N*m*s/rad), per joint
+  gravity_ratio: 1.0        # gravity feed-forward scale
+  inertia_ff_ratio: 1.0     # M(q)*qdd_ref + C(q,qd_ref)*qd_ref feed-forward scale
+  friction_ff_ratio: 0.5    # Coulomb feed-forward along the reference velocity
+  tau_ff_max: 10            # N*m clamp on the total feed-forward torque, per joint
+  limit_margin: 0.02        # rad inside the URDF joint limits
+  lead_limit: 0.1           # rad, |q_ref - q| clamp sent to the motor (bounds PD torque)
+  tracking_fault: 0.12      # rad, sustained tracking error that latches a soft fault
+  tracking_fault_time: 0.1  # s
+  velocity_fault: 3.0       # rad/s measured joint speed that latches a soft fault (not in teach mode)
+  enable_ramp_s: 0.5        # stiffness ramp when enabling, recovering or leaving teach mode
+  gravity_ramp_s: 0.1       # gravity feed-forward ramp when enabling (fast: the limp arm would sag)
+  startup_recovery_margin: 0.2  # rad outside the limits that EnableArm still accepts and recovers from
+  feedback_stale_s: 0.05    # warn
+  feedback_fault_s: 0.25    # hard fault (comm lost)
+  fault_kp: 20.0            # damping hold after a fault: low-stiffness hold + gravity
+  fault_kd: 1.0
+  fault_lead: 0.03          # rad: the hold point follows the arm when it is pushed further (no spring-back)
+  temp_fault_c: 0           # winding temperature that latches a soft fault; 0 = disabled
+  ki: 1.5                   # 1/s hold integrator against stiction; 0 = off
+  integral_limit_nm: 3.0
+  integral_settle_s: 0.3
+
+friction:                   # joint friction model (identify it per arm: robotune gravity-check helps)
+  coulomb: 0.0              # N*m, per joint
+  viscous: 0.0              # N*m*s/rad, per joint
+  v_eps: 0.05               # rad/s, tanh smoothing of the Coulomb term
+
+limits:
+  joint_vel: 0.6            # rad/s, MoveJ / JointCtrl / playback, per joint
+  joint_acc: 2.0            # rad/s^2
+  joint_jerk: 10            # rad/s^3
+  cart_lin_vel: 0.10        # m/s
+  cart_ang_vel: 0.50        # rad/s
+  cart_lin_acc: 0.50
+  cart_ang_acc: 2.0
+  cart_lin_jerk: 5.0
+  cart_ang_jerk: 20.0
+  cart_vel_timeout: 0.2     # s without a new CartesianVelocityCtrl command -> decelerate to zero
+
+teach:                      # zero-torque drag teaching
+  kd_min: 0.05              # damping while moving fast, per joint
+  kd_max: 0.5               # damping at rest, per joint
+  v_ref: 0.5                # rad/s, Lorentzian kd = kd_min + (kd_max-kd_min)/(1+(v/v_ref)^2)
+  kd_alpha: 0.2             # EMA on kd
+  v_safe: 2.0               # rad/s: above this the damping ramps up to kd_safe (runaway guard)
+  kd_safe: 1.5
+  friction_comp_ratio: 0.6  # fraction of the Coulomb model compensated while moving
+  wall_margin: 0.08         # rad inside the joint limits where a virtual spring starts
+  wall_kp: 30.0
+  record_rate_hz: 100
+
+ik:
+  max_iters: 150
+  tol_pos: 1.0e-4           # m
+  tol_rot: 1.0e-3           # rad
+  lambda: 0.02              # DLS damping
+  nullspace_gain: 0.0       # CartesianVelocityCtrl: pull towards rest_q in the Jacobian null space (0 = off)
+  rest_q: 0.0               # rest / parking pose, per joint (set it in the robot profile)
+  restarts: 8
+  path_tol_pos: 5.0e-4      # MoveL per-sample acceptance
+  path_tol_rot: 5.0e-3
+
+tcp:                        # last link -> TCP
+  xyz: [0.0, 0.0, 0.0]
+  rpy: [0.0, 0.0, 0.0]
+
+payload:                    # grasped object, added on top of the gripper (SetPayload at runtime)
+  mass: 0.0
+  com_tcp: [0.0, 0.0, 0.0]  # in the TCP frame
+
+gripper:
+  backend: none             # dex1_dds | piper_can | mit_can | sim | none
+  closed_rad: 0.0
+  open_rad: 1.0
+  open_width_m: 0.08
+  kp: 2.0
+  kd: 0.05
+  speed_rad_s: 1.0
+  default_effort_nm: 0.5
+  max_effort_nm: 2.0
+  stale_s: 0.3
+  stall_vel: 0.05           # rad/s
+  stall_time: 0.15          # s
+  reach_tol_rad: 0.08
+
+sim:
+  initial_q: 0.0            # per joint (set it in the robot profile)
+  physics_dt: 0.0002
+  armature: 0.01            # reflected rotor inertia, kg*m^2, per joint
+  friction_scale: 1.0       # multiplies the friction section
+  latency_s: 0.0
+  gripper_object_width: -1  # m; >=0 puts an object between the fingers
+  stiction_vel: 0.001       # rad/s regularisation of the simulated Coulomb friction (smaller = stickier)
+
+agent:                      # robotune-mcp / robotune.agent settings
+  data_dir: ""              # named poses, recordings; "" = $XDG_DATA_HOME/robotune (~/.local/share/robotune)
+
+tuning:                     # robotune.tuning / robotune-mcp tuning tools: bounds on parameter changes, experiments, search
+  gain_range: {sim: [0.1, 4.0], hardware: [0.5, 2.0]}   # control.kp / kd allowed as a factor of the robot profile value
+  max_rel_change: null      # optional: largest relative change of one value per set_params, e.g. 0.3 (null = any;
+                            # the gain range above already bounds every value)
+  experiment:
+    max_amplitude_deg: 45   # step size / sine amplitude
+    max_speed: 1.0          # fraction of the joint speed limits
+  max_trials: 300           # per search
+  auto_rollback: true       # a fault during an experiment restores the last good parameters
+  auto_recover: {sim: true, hardware: false}           # then recover and continue (hardware: the operator decides)
+  on_start: profile         # profile: start with the configured values | head: re-apply the newest revision
+  data_dir: ""              # "" = <agent data_dir>/tuning/<robot>/<sim|hardware>/

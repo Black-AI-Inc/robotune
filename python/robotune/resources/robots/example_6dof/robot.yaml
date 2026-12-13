@@ -1,0 +1,64 @@
+# Copyright (c) 2026 Black AI Inc.
+# SPDX-License-Identifier: MIT
+# Robot profile: example 6-DOF arm built from MIT-mode CAN joint modules.
+# A TEMPLATE for your own joint-module arm, and a simulator target: the URDF is a made-up elbow arm with
+# cylinder links. Copy this directory to ~/.config/robotune/robots/<your_arm>/, replace the URDF, run
+#   python tools/gen_model.py --urdf <your.urdf> --out model.yaml
+# and fill in the bus settings from your motors' datasheets. See README "Adding a robot".
+
+name: Example 6-DOF joint-module arm
+description: 6-DOF elbow arm (roll-pitch-roll wrist) with MIT-mode CAN joint modules; template and simulator target
+model: model.yaml
+calibration_file: ""        # empty = identity (motor zero = URDF zero, same direction); set per arm if needed
+
+arm:
+  driver: mit_can
+  port: can0                # SocketCAN interface ("emulated" = built-in motor emulator, no hardware)
+  motor_ids: [1, 2, 3, 4, 5, 6]
+  mit:                      # full-scale ranges of the MIT frame fields: COPY THEM FROM YOUR MOTOR DATASHEET
+    p_max: 12.5             # rad
+    v_max: [30, 30, 30, 45, 45, 45]      # rad/s
+    t_max: [54, 54, 54, 18, 18, 18]      # N*m
+    kp_max: 500
+    kd_max: 5
+    feedback_id: -1         # CAN id of the replies; -1 = any (motor id in data[0])
+    id_in_low_nibble: false # true for modules that send (status << 4 | id) in data[0]
+    clear_error_frame: false
+    tx_gap_us: 0
+
+control:
+  kp: [80, 80, 60, 20, 20, 10]
+  kd: [2.0, 2.0, 1.5, 0.5, 0.5, 0.3]
+  tau_ff_max: [30, 30, 20, 6, 6, 6]
+
+friction:
+  coulomb: [0.2, 0.2, 0.15, 0.05, 0.05, 0.03]
+  viscous: 0.02
+
+limits:
+  joint_vel: [1.0, 1.0, 1.2, 2.0, 2.0, 2.5]
+  joint_acc: [3.0, 3.0, 4.0, 6.0, 6.0, 8.0]
+  joint_jerk: [15, 15, 20, 30, 30, 40]
+
+ik:
+  rest_q: [0.0, 0.0, 1.9, 0.0, 1.24, 0.0]   # elbow bent, tool pointing down, TCP at (0.24, 0, 0.20)
+
+tcp:                        # Link6 -> TCP: a 10 cm tool along the flange axis
+  xyz: [0.0, 0.0, 0.10]
+  rpy: [0.0, 0.0, 0.0]
+
+gripper:
+  backend: none
+
+sim:
+  initial_q: [0.0, 0.0, 1.9, 0.0, 1.24, 0.0]
+  armature: [0.03, 0.03, 0.02, 0.005, 0.005, 0.003]
+
+
+visual:
+  urdf: urdf/example_6dof.urdf
+  flange_link: Link6
+
+gen_model:
+  urdf: urdf/example_6dof.urdf
+  note: "Example arm: cylinder links, made-up masses. MIT licensed."

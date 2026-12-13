@@ -1,0 +1,86 @@
+# Copyright (c) 2026 Black AI Inc.
+# SPDX-License-Identifier: MIT
+# AgileX PiPER 6-DOF robot arm with parallel gripper (classic SocketCAN at 1 Mbps).
+# Bring up CAN before connecting to hardware:
+#   sudo ip link set can0 up type can bitrate 1000000
+# Or set arm.port: emulated to run against the built-in PiPER firmware emulator.
+
+name: AgileX PiPER + parallel gripper
+description: 6-DOF arm with PiPER CAN V2 MIT protocol on SocketCAN (1 Mbps) and parallel gripper
+model: model.yaml                 # generated from urdf/piper.urdf + tool_payload.yaml
+calibration_file: ""
+
+arm:
+  driver: piper_can
+  port: can0
+  motor_ids: [1, 2, 3, 4, 5, 6]
+  tx_gap_us: 0
+  exclusive: true
+  piper:
+    installation_pos: 1           # 0=unchanged, 1=upright horizontal, 2=side-left, 3=side-right
+
+control:
+  rate_hz: 200
+  kp: [60.0, 80.0, 60.0, 20.0, 20.0, 15.0]
+  kd: [1.5, 2.0, 1.5, 0.8, 0.8, 0.6]
+  tau_ff_max: [15.0, 15.0, 10.0, 4.0, 4.0, 4.0]
+  tracking_fault: 0.15
+  velocity_fault: 4.0
+
+friction:
+  coulomb: [0.25, 0.30, 0.25, 0.10, 0.10, 0.08]
+  viscous: [0.05, 0.05, 0.04, 0.02, 0.02, 0.02]
+  v_eps: 0.05
+
+limits:
+  joint_vel: [1.5, 1.5, 1.5, 2.0, 2.0, 2.0]
+  joint_acc: [4.0, 4.0, 4.0, 5.0, 5.0, 5.0]
+  joint_jerk: [20.0, 20.0, 20.0, 25.0, 25.0, 25.0]
+
+teach:
+  kd_min: [0.1, 0.15, 0.1, 0.04, 0.04, 0.03]
+  kd_max: [0.8, 1.2, 0.8, 0.3, 0.3, 0.2]
+
+ik:
+  rest_q: [0.0, 1.35, -1.35, 0.0, 0.65, 0.0]
+
+tcp:                              # pinch center of the PiPER parallel gripper in link6 frame
+  xyz: [0.0, 0.0, 0.136]
+  rpy: [0.0, 0.0, 0.0]
+
+gripper:
+  backend: piper_can              # piper_can | sim | none
+  closed_rad: 0.0                 # width/stroke (m) directly on 0x159 / 0x2A8
+  open_rad: 0.07
+  open_width_m: 0.07
+  kp: 200.0
+  kd: 2.0
+  speed_rad_s: 0.1
+  default_effort_nm: 1.0
+  max_effort_nm: 5.0
+  stale_s: 0.3
+  stall_vel: 0.005
+  stall_time: 0.15
+  reach_tol_rad: 0.003
+
+sim:
+  initial_q: [0.0, 1.35, -1.35, 0.0, 0.65, 0.0]
+  armature: [0.02, 0.03, 0.02, 0.005, 0.005, 0.005]
+
+visual:                           # 3D debugger model (meshes from piper_ros, MIT license)
+  urdf: urdf/piper.urdf
+  meshes: meshes
+  flange_link: link6
+  gripper:
+    urdf: urdf/piper_gripper.urdf
+    meshes: meshes
+    mount_xyz: [0.0, 0.0, 0.0]
+    mount_rpy: [0.0, 0.0, 0.0]
+    finger_closed: 0.0
+    finger_per_width: 0.5
+
+gen_model:                        # tools/gen_model.py --profile agilex_piper
+  urdf: urdf/piper.urdf
+  payload: tool_payload.yaml
+  out: model.yaml
+  name: AgileX PiPER

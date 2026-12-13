@@ -1,0 +1,14 @@
+build/
+dist/
+.venv/
+__pycache__/
+*.pyc
+*.so
+*.egg-info/
+*.whl
+*.tar.gz
+.pytest_cache/
+.ruff_cache/
+.vscode/
+.DS_Store
+*.log

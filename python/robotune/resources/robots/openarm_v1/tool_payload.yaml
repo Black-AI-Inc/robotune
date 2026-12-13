@@ -1,0 +1,6 @@
+# Bodies rigidly attached to link7 (its frame), merged into the model by tools/gen_model.py.
+- name: parallel_link
+  mass: 0.3212111469
+  com: [0, 0, 0.11599137]
+  inertia: [0.0004036622627, 2.276128203e-05, 0, 0.0001854296767, 0, 0.0003754092682]
+  source: openarm_description parallel_link (hand + fingers in link7 frame)

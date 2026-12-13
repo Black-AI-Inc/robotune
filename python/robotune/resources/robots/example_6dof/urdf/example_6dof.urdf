@@ -1,0 +1,145 @@
+<?xml version="1.0"?>
+<!-- Copyright (c) 2026 Black AI Inc. SPDX-License-Identifier: MIT -->
+<!-- Example 6-DOF joint-module arm for the robotune SDK: elbow arm with a roll-pitch-roll wrist,
+     solid-cylinder links (inertia from the cylinder formulas). A template, not a real product. -->
+<robot name="example_6dof">
+  <link name="base_link">
+    <inertial>
+      <origin xyz="0 0 0.0600" rpy="0 0 0"/>
+      <mass value="1.5"/>
+      <inertia ixx="3.150000e-03" ixy="0" ixz="0" iyy="3.150000e-03" iyz="0" izz="2.700000e-03"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0.0600" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.06" length="0.12"/></geometry>
+      <material name="base_link_color"><color rgba="0.25 0.25 0.28 1"/></material>
+    </visual>
+  </link>
+
+  <link name="Link1">
+    <inertial>
+      <origin xyz="0 0 0.0300" rpy="0 0 0"/>
+      <mass value="1.0"/>
+      <inertia ixx="9.250000e-04" ixy="0" ixz="0" iyy="9.250000e-04" iyz="0" izz="1.250000e-03"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0.0300" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.05" length="0.06"/></geometry>
+      <material name="Link1_color"><color rgba="0.85 0.85 0.88 1"/></material>
+    </visual>
+  </link>
+
+  <link name="Link2">
+    <inertial>
+      <origin xyz="0 0 0.1400" rpy="0 0 0"/>
+      <mass value="1.4"/>
+      <inertia ixx="9.855417e-03" ixy="0" ixz="0" iyy="9.855417e-03" iyz="0" izz="1.417500e-03"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0.1400" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.045" length="0.28"/></geometry>
+      <material name="Link2_color"><color rgba="0.20 0.45 0.80 1"/></material>
+    </visual>
+  </link>
+
+  <link name="Link3">
+    <inertial>
+      <origin xyz="0 0 0.0600" rpy="0 0 0"/>
+      <mass value="0.7"/>
+      <inertia ixx="1.120000e-03" ixy="0" ixz="0" iyy="1.120000e-03" iyz="0" izz="5.600000e-04"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0.0600" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.04" length="0.12"/></geometry>
+      <material name="Link3_color"><color rgba="0.85 0.85 0.88 1"/></material>
+    </visual>
+  </link>
+
+  <link name="Link4">
+    <inertial>
+      <origin xyz="0 0 0.0650" rpy="0 0 0"/>
+      <mass value="0.5"/>
+      <inertia ixx="8.572917e-04" ixy="0" ixz="0" iyy="8.572917e-04" iyz="0" izz="3.062500e-04"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0.0650" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.035" length="0.13"/></geometry>
+      <material name="Link4_color"><color rgba="0.20 0.45 0.80 1"/></material>
+    </visual>
+  </link>
+
+  <link name="Link5">
+    <inertial>
+      <origin xyz="0 0 0.0400" rpy="0 0 0"/>
+      <mass value="0.35"/>
+      <inertia ixx="2.938542e-04" ixy="0" ixz="0" iyy="2.938542e-04" iyz="0" izz="2.143750e-04"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0.0400" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.035" length="0.08"/></geometry>
+      <material name="Link5_color"><color rgba="0.85 0.85 0.88 1"/></material>
+    </visual>
+  </link>
+
+  <link name="Link6">
+    <inertial>
+      <origin xyz="0 0 0.0150" rpy="0 0 0"/>
+      <mass value="0.15"/>
+      <inertia ixx="4.500000e-05" ixy="0" ixz="0" iyy="4.500000e-05" iyz="0" izz="6.750000e-05"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0.0150" rpy="0 0 0"/>
+      <geometry><cylinder radius="0.03" length="0.03"/></geometry>
+      <material name="Link6_color"><color rgba="0.25 0.25 0.28 1"/></material>
+    </visual>
+  </link>
+
+  <joint name="J1" type="revolute">
+    <parent link="base_link"/>
+    <child link="Link1"/>
+    <origin xyz="0 0 0.12" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-2.9" upper="2.9" effort="40" velocity="3.0"/>
+  </joint>
+
+  <joint name="J2" type="revolute">
+    <parent link="Link1"/>
+    <child link="Link2"/>
+    <origin xyz="0 0 0.06" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-1.9" upper="1.9" effort="40" velocity="3.0"/>
+  </joint>
+
+  <joint name="J3" type="revolute">
+    <parent link="Link2"/>
+    <child link="Link3"/>
+    <origin xyz="0 0 0.28" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-2.7" upper="2.7" effort="27" velocity="3.0"/>
+  </joint>
+
+  <joint name="J4" type="revolute">
+    <parent link="Link3"/>
+    <child link="Link4"/>
+    <origin xyz="0 0 0.12" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-2.9" upper="2.9" effort="7" velocity="3.0"/>
+  </joint>
+
+  <joint name="J5" type="revolute">
+    <parent link="Link4"/>
+    <child link="Link5"/>
+    <origin xyz="0 0 0.13" rpy="0 0 0"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="-2.1" upper="2.1" effort="7" velocity="3.0"/>
+  </joint>
+
+  <joint name="J6" type="revolute">
+    <parent link="Link5"/>
+    <child link="Link6"/>
+    <origin xyz="0 0 0.08" rpy="0 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="-2.9" upper="2.9" effort="7" velocity="3.0"/>
+  </joint>
+
+</robot>

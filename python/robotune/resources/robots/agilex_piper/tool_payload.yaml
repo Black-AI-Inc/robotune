@@ -1,0 +1,6 @@
+# Bodies rigidly attached to link6 (its frame), merged into the model by tools/gen_model.py.
+- name: piper_gripper
+  mass: 0.5
+  com: [-0.0001654228748, 7.24532232e-05, 0.03758999983]
+  inertia: [0.001214967889, 2.372413244e-07, -7.830671897e-06, 0.0009973738634, 2.472872971e-07, 0.0004147894792]
+  source: piper_description URDF (gripper_base + link7 + link8)

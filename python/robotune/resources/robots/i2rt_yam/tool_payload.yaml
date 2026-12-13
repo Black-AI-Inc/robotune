@@ -1,0 +1,6 @@
+# Bodies rigidly attached to gripper flange (its frame), merged into the model by tools/gen_model.py.
+- name: linear_4310
+  mass: 0.6952274
+  com: [0.0001984379234, -2.842133231e-05, 0.03949392887]
+  inertia: [0.0007200205669, 2.595032986e-05, 6.243907119e-06, 0.0007951350883, -9.920778099e-07, 0.0004795408988]
+  source: i2rt linear_4310 URDF (gripper + tip_left + tip_right)

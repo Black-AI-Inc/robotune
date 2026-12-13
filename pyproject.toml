@@ -1,0 +1,54 @@
+# Copyright (c) 2026 Black AI Inc.
+# SPDX-License-Identifier: MIT
+[build-system]
+requires = ["scikit-build-core>=0.8", "pybind11>=2.11"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "robotune"
+version = "0.3.0"
+description = "Control-parameter optimisation for robot arms: MCP server and built-in search so AI agents can tune gains, feed-forward and friction, on top of a real-time control SDK for joint-module arms (default: Unitree R1-7A + DEX1-1)"
+readme = "README.md"
+authors = [{ name = "Black AI Inc." }]
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+requires-python = ">=3.9"
+keywords = ["robotics", "robot arm", "control", "pid tuning", "parameter optimization", "bayesian optimization",
+            "mcp", "ai agent", "unitree", "mit mode"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: C++",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering",
+]
+dependencies = ["numpy", "pyyaml"]
+
+[project.urls]
+Homepage = "https://github.com/Black-AI-Inc/robotune"
+Issues = "https://github.com/Black-AI-Inc/robotune/issues"
+
+[project.optional-dependencies]
+test = ["pytest", "pin; python_version >= '3.10'"]  # pinocchio (cross-check only) has no Python 3.9 build
+debugger = ["pyside6", "pyqtgraph", "pyvista", "pyvistaqt"]
+mcp = ["mcp>=2.3,<3; python_version >= '3.10'", "matplotlib"]
+optuna = ["optuna>=3"]  # optional TPE sampler for the built-in parameter search
+
+[project.scripts]
+robotune = "robotune.cli:main"
+robotune-debugger = "robotune.debugger.app:main"
+robotune-mcp = "robotune.agent.mcp_server:main"
+
+[tool.scikit-build]
+wheel.packages = ["python/robotune"]
+cmake.build-type = "Release"
+build-dir = "build/{wheel_tag}"
+
+[tool.scikit-build.cmake.define]
+ROBOTUNE_BUILD_TESTS = "OFF"
+ROBOTUNE_BUILD_EXAMPLES = "OFF"
+ROBOTUNE_BUILD_PYTHON = "ON"
+
+[tool.pytest.ini_options]
+testpaths = ["tests/python"]

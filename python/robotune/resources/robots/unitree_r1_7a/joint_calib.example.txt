@@ -1,0 +1,19 @@
+# robotune-example-calibration
+# EXAMPLE ONLY - the SDK refuses to drive hardware with this file.
+#
+# Every R1-7A has its own joint zero offsets. Create the calibration for your arm with the
+# vendor tool (r1-7a_sdk: bin/calibrate_joints, same file format), then point the SDK at it:
+#
+#   ~/.config/robotune/robotune.yaml:     calibration_file: joint_calib.txt   (relative to that file)
+#   or  Arm(overrides={"calibration_file": "/path/to/joint_calib.txt"})
+#   and remove the first line ("robotune-example-calibration") from your own file.
+#
+# Format: urdf_angle = dir * scale * motor_angle + offset
+# joint dir scale offset
+0 -1.00000000 1.00000000 0.0
+1  1.00000000 1.00000000 0.0
+2  1.00000000 1.00000000 0.0
+3 -1.00000000 1.00000000 0.0
+4 -1.00000000 1.00000000 0.0
+5  1.00000000 1.00000000 0.0
+6 -1.00000000 1.00000000 0.0
