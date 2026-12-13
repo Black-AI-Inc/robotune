@@ -356,13 +356,15 @@ void MitCanTransport::send(const JointCommands& cmds) {
         const uint32_t id = static_cast<uint32_t>(cfg_.motor_ids[i]);
         const JointCommand& c = cmds[i];
         if (c.mode == 0) {
-            if (entered_[i]) write(id, mit::special_frame(mit::kExit));
-            entered_[i] = false;
+            if (entered_[i]) {
+                entered_[i] = false;
+                write(id, mit::special_frame(mit::kExit));
+            }
             continue;
         }
         if (!entered_[i]) {
-            write(id, mit::special_frame(mit::kEnter));
             entered_[i] = true;
+            write(id, mit::special_frame(mit::kEnter));
         }
         // urdf = g * motor + offset  =>  motor = (urdf - offset) / g, tau_m = g * tau, k_m = g^2 * k
         const JointCalibration& cal = calib_[i];
@@ -375,16 +377,16 @@ void MitCanTransport::send(const JointCommands& cmds) {
 
 void MitCanTransport::stop_all() {
     for (int i = 0; i < n_; ++i) {
-        write(static_cast<uint32_t>(cfg_.motor_ids[i]), mit::special_frame(mit::kExit));
         entered_[i] = false;
+        write(static_cast<uint32_t>(cfg_.motor_ids[i]), mit::special_frame(mit::kExit));
     }
 }
 
 void MitCanTransport::clear_faults() {
     if (!cfg_.mit.clear_error_frame) return;
     for (int i = 0; i < n_; ++i) {
-        write(static_cast<uint32_t>(cfg_.motor_ids[i]), mit::special_frame(mit::kClearError));
         entered_[i] = false;  // re-enter on the next command
+        write(static_cast<uint32_t>(cfg_.motor_ids[i]), mit::special_frame(mit::kClearError));
     }
 }
 
