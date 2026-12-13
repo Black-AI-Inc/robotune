@@ -2,6 +2,14 @@
 
 [English](README.md) | 日本語 | [简体中文](README.zh-CN.md)
 
+<p align="center">
+  <a href="docs/img/robotune-promo.mp4">
+    <img src="docs/img/robotune-promo.gif" width="320" alt="RoboTune デモ：AI エージェントによる実機ロボットアームのチューニング（追従誤差 73% 低減）" />
+  </a>
+  <br />
+  <sub>実機チューニングデモ：8 の字軌道の追従誤差を 7.08 mm から 1.92 mm へ 73% 低減 · <a href="docs/img/robotune-promo.mp4">高画質 MP4 を再生</a></sub>
+</p>
+
 ![robotune — AI エージェントによるロボットアーム制御パラメータチューニング](docs/img/overview.png)
 
 `robotune` は、AI エージェント（Claude や Cursor などの MCP クライアント）、スクリプト、あるいはエンジニア自身が、ロボットアームの制御パラメータ（関節ゲイン、フィードフォワード、摩擦補償、保持積分器、ダイレクトティーチ時のダンピング）を調整するためのツールセットです。

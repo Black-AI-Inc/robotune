@@ -2,6 +2,14 @@
 
 [English](README.md) | [日本語](README.ja.md) | 简体中文
 
+<p align="center">
+  <a href="docs/img/robotune-promo.mp4">
+    <img src="docs/img/robotune-promo.gif" width="320" alt="RoboTune 真机演示：AI 智能体自动调优将跟踪误差降低 73%" />
+  </a>
+  <br />
+  <sub>真机演示：8 字形轨迹跟踪误差从 7.08 mm 降至 1.92 mm（降低 73%）· <a href="docs/img/robotune-promo.mp4">查看高清 MP4 视频</a></sub>
+</p>
+
 ![robotune — 面向 AI 智能体的机械臂控制参数调优](docs/img/overview.png)
 
 robotune 让 AI 智能体（Claude、Cursor 或任何 MCP 客户端）、脚本或工程师来**调优机械臂的控制参数**：关节增益、前馈、摩擦模型、积分器、示教模式阻尼。

@@ -128,13 +128,15 @@ def test_mcp_connect_switches_robot_and_mode(svc):
             assert r["ok"] and r["robot"] == "example_6dof" and r["sim_realistic"]
             info = sc(await c.call_tool("get_robot_info", {}))
             assert info["dof"] == 6 and not info["gripper"]["present"]
-            assert len(sc(await c.call_tool("list_params", {}))["params"]["control.kp"]["value"]) == 6
+            kp6 = next(x for x in sc(await c.call_tool("list_params", {}))["params"] if x["name"] == "control.kp")
+            assert len(kp6["value"]) == 6
             assert not (await c.call_tool("move_joints", {"joints_deg": [0.0] * 6})).is_error
             g = await c.call_tool("grasp", {})
             assert g.is_error and "no gripper" in g.content[0].text
             back = sc(await c.call_tool("connect", {"robot": "unitree_r1_7a", "gripper": "sim"}))
             assert back["ok"] and back["robot"] == "unitree_r1_7a"
-            assert len(sc(await c.call_tool("list_params", {}))["params"]["control.kp"]["value"]) == 7
+            kp7 = next(x for x in sc(await c.call_tool("list_params", {}))["params"] if x["name"] == "control.kp")
+            assert len(kp7["value"]) == 7
     run(main)
 
 

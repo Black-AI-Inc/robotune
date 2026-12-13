@@ -198,7 +198,8 @@ def test_added_robots_sim_and_emulated():
         ov = {"control": {"gravity_ratio": 0.0}, "friction": {"coulomb": 0.0}}
         with Arm(robot=robot, port="emulated", overrides=ov) as arm:
             assert arm.EnableArm(), arm.last_error
-            q = arm.GetArmJointMsgs().to_numpy()
+            lo, hi = arm.joint_limits
+            q = np.clip(arm.GetArmJointMsgs().to_numpy(), lo + 1e-4, hi - 1e-4)
             q[0] += 0.1
             assert arm.MoveJ(q, duration=0.5), arm.last_error
             assert np.allclose(arm.GetArmJointMsgs().to_numpy(), q, atol=0.02)

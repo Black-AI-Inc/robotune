@@ -2,6 +2,14 @@
 
 English | [日本語](README.ja.md) | [简体中文](README.zh-CN.md)
 
+<p align="center">
+  <a href="docs/img/robotune-promo.mp4">
+    <img src="docs/img/robotune-promo.gif" width="320" alt="RoboTune demo: AI agent tuning a real robot arm to 73% lower tracking error" />
+  </a>
+  <br />
+  <sub>AI agent tuning a real arm: figure-8 tracking error reduced from 7.08 mm to 1.92 mm (−73%) · <a href="docs/img/robotune-promo.mp4">Watch full-resolution MP4</a></sub>
+</p>
+
 ![robotune — AI-agent control-parameter tuning for robot arms](docs/img/overview.png)
 
 robotune lets AI agents (Claude, Cursor, or any MCP host), scripts, or engineers **tune a robot arm's control parameters**—joint gains, feed-forward terms, friction compensation, hold integrators, and teach-mode damping.
