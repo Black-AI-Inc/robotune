@@ -8,12 +8,9 @@ import pytest
 
 from robotune.agent import AgentError, ArmService
 
-GRIPPER_SIM = {"gripper": {"backend": "sim"}}
-
-
 @pytest.fixture
 def svc(tmp_path):
-    s = ArmService.open(sim=True, overrides=GRIPPER_SIM, data_dir=tmp_path)
+    s = ArmService.open(sim=True, gripper="sim", data_dir=tmp_path)
     yield s
     s.close()
 

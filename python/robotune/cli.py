@@ -230,9 +230,11 @@ def _experiment_arg(args) -> dict:
 
 def _print_analysis(a: dict):
     for jk, m in a["joints"].items():
-        keys = ("track_rms_mrad", "track_max_mrad", "overshoot_pct", "settle_ms", "oscillations",
-                "rest_err_mean_mrad", "rest_vel_noise_mrad_s", "rest_tau_pd_mean_nm")
-        print(f"  {jk.upper():4s} " + "  ".join(f"{k}={m[k]}" for k in keys if m.get(k) is not None))
+        diag = (m.get("diagnosis") or {}).get("regime")
+        keys = ("track_rms_mrad", "track_max_mrad", "overshoot_pct", "undershoot_pct", "rise_ms", "settle_ms",
+                "oscillations", "rest_err_mean_mrad", "rest_vel_noise_mrad_s", "rest_tau_pd_mean_nm")
+        tag = f"[{diag}] " if diag else ""
+        print(f"  {jk.upper():4s} {tag}" + "  ".join(f"{k}={m[k]}" for k in keys if m.get(k) is not None))
     for o in a["observations"]:
         print("  - " + o)
 
@@ -320,20 +322,8 @@ def cmd_export(args):
 
 
 def cmd_analyze(args):
-    from .tuning import LogImportError, analyze, read_csv
-    mapping = None
-    if args.map:
-        mapping = {}
-        for item in args.map:
-            role, _, cols = item.partition("=")
-            if not cols:
-                sys.exit(f"--map {item}: use role=col1,col2,... (role: t, q, q_ref, dq, dq_ref, tau, tau_ff, kp, err)")
-            mapping[role.strip()] = cols.split(",") if role.strip() != "t" else cols
-    try:
-        log, rep = read_csv(args.file, mapping=mapping, angles=args.angles, time_unit=args.time_unit,
-                            rate_hz=args.rate_hz)
-    except LogImportError as e:
-        sys.exit(str(e))
+    from .tuning import analyze
+    log, rep = _read_log_args(args, args.file)
     if rep.get("format") != "robotune" and not args.json:
         print(f"imported: joints {', '.join(rep['joints'])}; time '{rep['time'].get('column')}' in "
               f"{rep['time'].get('unit', 's')}; angles in {rep['angles']['unit']} ({rep['angles']['how']})")
@@ -349,6 +339,50 @@ def cmd_analyze(args):
         return
     print(f"{args.file}: {a['duration_s']} s, {a['samples']} samples at {a['rate_hz']} Hz, faults: {a['faults'] or 'none'}")
     _print_analysis(a)
+
+
+def _read_log_args(args, path):
+    from .tuning import LogImportError, read_csv
+    mapping = None
+    if args.map:
+        mapping = {}
+        for item in args.map:
+            role, _, cols = item.partition("=")
+            if not cols:
+                sys.exit(f"--map {item}: use role=col1,col2,... (role: t, q, q_ref, dq, dq_ref, tau, tau_ff, kp, err)")
+            mapping[role.strip()] = cols.split(",") if role.strip() != "t" else cols
+    try:
+        return read_csv(path, mapping=mapping, angles=args.angles, time_unit=args.time_unit, rate_hz=args.rate_hz)
+    except LogImportError as e:
+        sys.exit(str(e))
+
+
+def cmd_plot(args):
+    from pathlib import Path
+    from .tuning import plot_compare_png, plot_png, render_html
+    log, _ = _read_log_args(args, args.file)
+    cmp_log = _read_log_args(args, args.compare)[0] if args.compare else None
+    joints = [int(j) for j in args.joints.split(",")] if args.joints else None
+    out = Path(args.out) if args.out else Path(args.file).with_suffix(".html")
+    if out.suffix.lower() == ".png":
+        try:
+            if cmp_log is not None:
+                data = plot_compare_png(log, cmp_log, joints, Path(args.file).stem, Path(args.compare).stem,
+                                        args.t0, args.t1)
+            else:
+                sigs = args.signals.split(",") if args.signals else None
+                data = plot_png(log, sigs, joints, args.t0, args.t1)
+        except ValueError as e:
+            sys.exit(f"error: {e}")
+        out.write_bytes(data)
+    else:
+        a = log.slice(args.t0, args.t1)
+        b = cmp_log.slice(args.t0, args.t1) if cmp_log is not None else None
+        html_str = render_html(a, joints=joints, compare_log=b,
+                               label_a=Path(args.file).stem,
+                               label_b=Path(args.compare).stem if args.compare else None)
+        out.write_text(html_str, encoding="utf-8")
+    print(f"wrote {out}")
 
 
 def _add_experiment_args(p):
@@ -409,11 +443,23 @@ def main(argv=None):
     an.add_argument("--rate-hz", type=float, help="sample rate, for a file without a time column")
     an.add_argument("--joints", help="comma-separated, from 1 (default: all)")
     an.add_argument("--json", action="store_true")
+    pl = sub.add_parser("plot", help="visualize a control-loop log as an interactive HTML report or PNG")
+    pl.add_argument("file")
+    pl.add_argument("--compare", help="optional second CSV/TSV to overlay (e.g. after tuning)")
+    pl.add_argument("--out", help="output path (.html by default, or .png)")
+    pl.add_argument("--joints", help="comma-separated, from 1")
+    pl.add_argument("--signals", help="PNG only: comma-separated signals (default: diagnostic panels)")
+    pl.add_argument("--t0", type=float, help="start time (s)")
+    pl.add_argument("--t1", type=float, help="end time (s)")
+    pl.add_argument("--map", action="append", metavar="ROLE=COLS")
+    pl.add_argument("--angles", choices=["auto", "rad", "deg"], default="auto")
+    pl.add_argument("--time-unit", choices=["auto", "s", "ms", "us", "ns"], default="auto")
+    pl.add_argument("--rate-hz", type=float)
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO, format="%(levelname)s %(message)s")
     {"robots": cmd_robots, "info": cmd_info, "status": cmd_status, "demo": cmd_demo, "teach": cmd_teach, "play": cmd_play,
      "calib-tcp": cmd_calib_tcp, "gravity-check": cmd_gravity_check, "tune": cmd_tune, "experiment": cmd_experiment,
-     "history": cmd_history, "export": cmd_export, "analyze": cmd_analyze}[args.cmd](args)
+     "history": cmd_history, "export": cmd_export, "analyze": cmd_analyze, "plot": cmd_plot}[args.cmd](args)
 
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@ import yaml
 from robotune import Arm
 from robotune.tuning import (LogData, LogImportError, ParamError, ParamStore, SearchSpace, Tuner, TuningError,
                              TuningPolicy, analyze, apply_changes, compare, cost, diff, import_csv,
-                             make_optimizer, read_csv)
+                             make_optimizer, read_csv, render_html)
 from robotune.tuning.params import SPECS, check_hard_bounds, normalise
 
 FAST_STEP = {"kind": "step", "joints": [2], "amplitude_deg": 6, "hold_s": 0.6, "speed": 1.0}
@@ -113,6 +113,9 @@ def test_analysis_of_a_synthetic_underdamped_step():
     a = analyze(log, [1], params={"control.kp": [100, 100], "control.kd": [1, 1], "control.ki": 1.0})
     m = a["joints"]["j1"]
     assert m["overshoot_pct"] > 30 and m["oscillations"] >= 2 and m["settle_ms"] > 500
+    assert m["steps"][0]["rise_ms"] is not None
+    assert m["diagnosis"]["regime"] == "underdamped" and m["diagnosis"]["overshoot"] and m["diagnosis"]["ringing"]
+    assert 0.1 < m["diagnosis"]["damping_ratio"] < 0.3 and 2.0 < m["diagnosis"]["ringing_hz"] < 4.5
     assert any("underdamped" in o for o in a["observations"])
     assert cost(a, "settling")["cost"] > cost(a, {"overshoot_pct": 0.0, "track_rms_mrad": 0.0})["cost"]
     small = log.downsample(50)
@@ -120,6 +123,53 @@ def test_analysis_of_a_synthetic_underdamped_step():
     tbl = log.table(["q", "err"], [1], max_points=40)
     assert set(tbl["columns"]) >= {"t", "q_j1", "err_j1", "state"} and tbl["units"]["q_j1"] == "deg"
     assert compare(a, a)["j1"]["overshoot_pct"]["delta"] == 0
+
+
+def test_analysis_undershoot_asymmetry_and_html_visualization():
+    rate, dof = 200.0, 1
+    t = np.arange(0, 6, 1 / rate)
+    ref = np.where(t < 0.5, 0.0, np.where(t < 3.0, 0.2, 0.0))
+    dref = np.zeros_like(t)
+    dref[(t >= 0.48) & (t < 0.5)] = 10.0
+    dref[(t >= 2.98) & (t < 3.0)] = -10.0
+
+    # Stiction / undershoot: +step stops 20% short and stays short
+    q_stick = np.where(t < 0.5, 0.0, 0.16 * (1 - np.exp(-6 * np.clip(t - 0.5, 0, None))))
+    z = np.zeros((len(t), dof))
+    log_stick = LogData(t=t, state=np.full(len(t), 2), motion=np.zeros(len(t), int),
+                        q=q_stick[:, None], dq=np.full((len(t), dof), np.nan), tau=z.copy(),
+                        q_ref=ref[:, None], dq_ref=dref[:, None], tau_ff=np.full((len(t), dof), np.nan),
+                        kp=np.full((len(t), dof), 100.0), gripper_width=z[:, 0], meta={"name": "s</script>"})
+    a_stick = analyze(log_stick, [1])
+    ms = a_stick["joints"]["j1"]
+    assert ms["undershoot_pct"] > 15 and ms["diagnosis"]["undershoot"]
+    assert ms["diagnosis"]["regime"] in ("stiction", "overdamped")
+    assert any("undershoot" in o for o in a_stick["observations"])
+
+    # Asymmetric +/- response: +step overshoots ~25%, -step settles cleanly
+    tt1 = np.clip(t - 0.5, 0, None)
+    tt2 = np.clip(t - 3.0, 0, None)
+    q_asym = np.where(t < 0.5, 0.0,
+                      np.where(t < 3.0, 0.2 * (1 - np.exp(-4 * tt1) * np.cos(2 * np.pi * 2.5 * tt1)),
+                               0.2 * np.exp(-10 * tt2)))
+    log_asym = LogData(t=t, state=np.full(len(t), 2), motion=np.zeros(len(t), int),
+                       q=q_asym[:, None], dq=np.gradient(q_asym, t)[:, None], tau=z.copy(),
+                       q_ref=ref[:, None], dq_ref=dref[:, None], tau_ff=z.copy(),
+                       kp=np.full((len(t), dof), 100.0), gripper_width=z[:, 0])
+    a_asym = analyze(log_asym, [1])
+    assert a_asym["joints"]["j1"]["diagnosis"]["direction_asymmetry"]
+    assert any("asymmetric" in o for o in a_asym["observations"])
+
+    html_doc = render_html(log_stick, a_stick, [1], compare_log=log_asym, compare_analysis=a_asym)
+    assert "<!doctype html>" in html_doc and "</script>" in html_doc
+    assert "s<\\/script>" in html_doc and "NaN" not in html_doc and "vs" in html_doc
+
+    mpl = pytest.importorskip("matplotlib")
+    assert mpl is not None
+    from robotune.tuning import plot_compare_png, plot_png
+    assert plot_png(log_asym, joints=[1]).startswith(b"\x89PNG")
+    assert plot_png(log_asym, signals=["err"], joints=[1]).startswith(b"\x89PNG")
+    assert plot_compare_png(log_stick, log_asym, joints=[1]).startswith(b"\x89PNG")
 
 
 def _write_csv(path, header, cols, fmt="%.17g"):

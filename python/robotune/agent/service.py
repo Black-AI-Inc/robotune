@@ -150,6 +150,8 @@ class ArmService:
             target_robot = robot or self.arm.robot
             self.arm.DisconnectPort()
             ov = dict(self._base_overrides)
+            if robot is not None and robot != self.arm.robot and gripper is None:
+                ov.pop("gripper", None)
             if sim_realistic and not hardware:
                 ov["sim"] = {**ov.get("sim", {}), **REALISTIC_SIM}
             else:

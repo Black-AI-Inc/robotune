@@ -6,7 +6,6 @@ Registered by robotune.agent.mcp_server.build_server. Everything goes through Ar
 (robotune.tuning.Tuner), which enforces TuningPolicy; the tools only translate units and errors.
 """
 # NOTE: no `from __future__ import annotations` - the SDK evaluates tool signatures at runtime.
-import io
 import threading
 from typing import Annotated, Any, Callable, Dict, List, Optional, Union
 
@@ -17,7 +16,7 @@ from mcp.server.mcpserver import Context, Image
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
-from ..tuning import OBJECTIVES, LogData, analyze, compare, import_csv
+from ..tuning import OBJECTIVES, LogData, analyze, compare, import_csv, plot_compare_png, plot_png
 from ..tuning.data import DERIVED, SIGNALS
 from ..tuning.search import METHODS
 from .service import ArmService
@@ -175,8 +174,16 @@ def register(mcp, service: ArmService, *, toolsets, read_only: bool, RO, ACT, MO
         def plot_session(session: str, joints: List[int],
                          signals: List[Signal] = ["q", "q_ref"],  # noqa: B006 - pydantic copies defaults
                          t0_s: Optional[float] = None, t1_s: Optional[float] = None) -> Image:
-            """PNG plot of signals for the given joints (one panel per joint), for visual inspection."""
-            return Image(data=tcall(_plot, _log(session), signals, joints, t0_s, t1_s), format="png")
+            """PNG diagnostic plot for the given joints (multi-panel q/err/torque by default, or specific signals)."""
+            return Image(data=tcall(plot_png, _log(session), signals, joints, t0_s, t1_s), format="png")
+
+        @mcp.tool(title="Plot comparison", annotations=RO)
+        def plot_compare(a: str, b: str, joints: Joints = None,
+                         t0_s: Optional[float] = None, t1_s: Optional[float] = None) -> Image:
+            """PNG overlay comparing session b against baseline session a (position tracking and error)."""
+            la, lb = _log(a), _log(b)
+            j = joints or (la.meta.get("experiment") or {}).get("joints")
+            return Image(data=tcall(plot_compare_png, la, lb, j, a, b, t0_s, t1_s), format="png")
 
     # ================================================================== tuning
     if "tuning" not in toolsets:
@@ -397,34 +404,3 @@ def register(mcp, service: ArmService, *, toolsets, read_only: bool, RO, ACT, MO
                 "get_signals or plot_session only where the features are ambiguous. Conclude with the likely "
                 "causes (gains, feed-forward / payload model, friction model, integrator) and a short, prioritised "
                 "list of set_params experiments to try. Do not change parameters unless the user asks.")
-
-
-def _plot(log: LogData, signals: List[str], joints: List[int], t0, t1) -> bytes:
-    try:
-        import matplotlib
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
-    except ImportError as e:
-        raise ValueError("plot_session needs matplotlib (pip install matplotlib)") from e
-    import numpy as np
-    d = log.slice(t0, t1)
-    if not joints or len(joints) > 8:
-        raise ValueError("give 1-8 joints")
-    fig, axes = plt.subplots(len(joints), 1, figsize=(8, 2.2 * len(joints)), sharex=True, squeeze=False)
-    for ax, j in zip(axes[:, 0], joints):
-        if not 1 <= j <= d.dof:
-            raise ValueError(f"joints are numbered 1..{d.dof}")
-        for s in signals:
-            y = d.signal(s)[:, j - 1]
-            ang = s in ("q", "q_ref", "dq", "dq_ref", "err")
-            ax.plot(d.t, np.degrees(y) if ang else y, label=s + (" (deg)" if ang else ""), lw=1)
-        ax.set_ylabel(f"J{j}")
-        ax.grid(alpha=0.3)
-        ax.legend(loc="upper right", fontsize=7)
-    axes[-1, 0].set_xlabel("t (s)")
-    fig.suptitle(f"{log.meta.get('name', '')}  rev {log.meta.get('revision', '?')}", fontsize=9)
-    fig.tight_layout()
-    buf = io.BytesIO()
-    fig.savefig(buf, format="png", dpi=90)
-    plt.close(fig)
-    return buf.getvalue()

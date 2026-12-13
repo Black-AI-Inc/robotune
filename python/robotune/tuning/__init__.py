@@ -22,7 +22,9 @@ from .policy import TuningPolicy
 from .search import METHODS, SearchSpace, make_optimizer
 from .store import ParamStore, Revision
 from .tuner import SearchJob, Tuner, TuningError
+from .visualize import plot_compare_png, plot_png, render_html
 
 __all__ = ["analyze", "compare", "LogData", "Recorder", "LogImportError", "import_csv", "read_csv", "ExperimentError", "ExperimentSpec", "run_experiment",
            "OBJECTIVES", "cost", "SPECS", "ParamError", "apply_changes", "diff", "TuningPolicy", "METHODS",
-           "SearchSpace", "make_optimizer", "ParamStore", "Revision", "SearchJob", "Tuner", "TuningError"]
+           "SearchSpace", "make_optimizer", "ParamStore", "Revision", "SearchJob", "Tuner", "TuningError",
+           "plot_png", "plot_compare_png", "render_html"]

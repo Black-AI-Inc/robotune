@@ -18,6 +18,12 @@
 
 チューニング層の下位には、**関節モジュール構成のアーム**（制御周期ごとにインピーダンス指令 `τ = kp·(q* − q) + kd·(q̇* − q̇) + τff`、いわゆる MIT モードを受け付けるモータ）向けに設計されたリアルタイム C++ 制御ループ（ロボットやバスに応じて 20〜1000 Hz で設定可能）を備えています。RNEA 動力学、ジャーク制限付き軌道生成、逆運動学（IK）、ダイレクトティーチ、物理シミュレータ、デバッガ GUI を同梱しており、標準プロファイルは **Unitree R1-7A（7 自由度＋DEX1-1 グリッパ）** です。対応機種はコードを書かずに YAML プロファイルで追加できます。
 
+| 3D リアルタイム操作と波形モニタ | パラメータ調整タブとリビジョン履歴（ライトテーマ） |
+|---|---|
+| ![](docs/img/debugger_01_joints_movej.jpg) | ![](docs/img/debugger_06_params_light.jpg) |
+
+<sub>同梱の Qt 3D デバッガ GUI（[その他の画面と使い方](#デバッガ-gui)）。</sub>
+
 ---
 
 ## 目次
@@ -115,7 +121,7 @@ robotune export <revision>           # パラメータを設定ファイルと�
 | `hold` | `hold_s` 秒間その場で静止する | 定常偏差、チャタリング、静止時のモデル誤差 |
 | `path` | 指定したウェイポイントを順に辿って戻る | 実運用に近い多軸軌道での評価 |
 
-**特徴量**（関節ごとに算出）：追従誤差、オーバーシュート、整定時間、振動回数、定常偏差、チャタリング、フィードフォワードモデルとの差分を補っているフィードバックトルク、総トルク使用量、および正弦波実験におけるゲイン／位相遅れ。誤差は mrad（1 mrad ≈ 0.057°）、時間は ms、トルクは N·m で出力されます。各結果には `J2: overshoot 12.4% of the move: underdamped - raise control.kd[2] or lower control.kp[2]` のような診断ヒントが添付されます。
+**特徴量**（関節ごとに算出）：追従誤差、立ち上がり時間、オーバーシュート／アンダーシュート、整定時間、振動回数とリンギング周波数、推定減衰比、定常偏差、チャタリング、フィードフォワードとの差分を補うフィードバックトルク、総トルク使用量、正負方向の非対称性、および正弦波実験でのゲイン／位相遅れ。さらに `diagnosis`（動作レジーム判定・各種フラグ）と `J2: overshoot 12.4% of the move, zeta~0.55: underdamped - raise control.kd[2] or lower control.kp[2]` のような具体的な診断コメントを返します。誤差は mrad（1 mrad ≈ 0.057°）、時間は ms、トルクは N·m です。
 
 **目的関数**はこれらの特徴量を 1 つのコスト値に集約します。`tracking`（デフォルト）、`settling`（高速な点間位置決め重視）、`smooth`（チャタリングとトルク抑制重視）のほか、`{"settle_ms": 0.02, "overshoot_pct": 1}` のようなカスタム重みも指定できます。
 
@@ -185,7 +191,7 @@ robotune-mcp --transport streamable-http --http-port 8765   # 127.0.0.1 上で H
 |---|---|
 | core | `get_robot_info`、`get_state`、`get_motor_diagnostics`、`list_robot_profiles`、`get_events`、`connect`、`stop`、`cancel_motion`、`enable_arm`、`recover`、`reset_faults`、`disable_arm` |
 | `tuning` | `list_params`、`get_params`、`set_params`、`rollback`、`param_history`、`param_diff`、`tag_revision`、`export_params`、`run_experiment`、`tune_start`、`tune_status`、`tune_stop`、`list_searches`、`search_suggest`、`search_report` |
-| `data` | `record_start`、`record_stop`、`import_log`、`list_sessions`、`analyze_session`、`get_signals`、`compare_sessions`、`plot_session`（PNG） |
+| `data` | `record_start`、`record_stop`、`import_log`、`list_sessions`、`analyze_session`、`get_signals`、`compare_sessions`、`plot_session`（診断パネル PNG）、`plot_compare`（前後比較 PNG） |
 | `motion` | `move_joints`、`move_to_pose`、`move_relative`、`move_to_named_pose`、`play_recording`、`forward_kinematics`、`gripper_move` / `gripper_open` / `grasp`、`save_pose` / `delete_pose` / `list_poses`、`teach_start` / `teach_stop`、`list_recordings`、`sim_place_object` |
 
 リソース（`robotune://robot/info`、`.../state`、`.../urdf`、`robotune://poses`、`robotune://tuning/params`、`.../history`）やプロンプト（`tune_joint`、`diagnose_tracking`、`pick_and_place`）も利用できます。実験・移動中の進捗は逐次通知され、リクエストをキャンセルすると即座に動作を停止または制動します。
@@ -234,6 +240,7 @@ robotune [--hardware] experiment --experiment step --joints 2 --amplitude 10
 robotune [--hardware] tune --param control.kp:2:100:400 --param control.ki:0:5 --budget 20
 robotune [--hardware] history | export       # 履歴参照／YAML 設定としてエクスポート
 robotune analyze log.csv                     # robotune や他ツールのログを解析
+robotune plot log.csv [--compare b.csv]      # インタラクティブ HTML（--out fig.png で PNG 出力）
 ```
 
 **外部ログの取り込み：** `robotune analyze`、MCP ツール `import_log`、`robotune.tuning.read_csv` は、時刻列と関節ごとの現在値・目標値を含む任意の CSV / TSV（PlotJuggler や rosbag の出力、既存コントローラのログなど）を読み込めます。
@@ -474,8 +481,6 @@ cp -r $(python -c "import robotune, pathlib; print(pathlib.Path(robotune.__file_
 
 ## デバッガ GUI
 
-![debugger](docs/img/debugger_01_joints_movej.jpg)
-
 ```bash
 pip install ".[debugger]"
 sudo apt install -y libxcb-cursor0     # Ubuntu で Qt 実行時に必要
@@ -495,8 +500,6 @@ robotune-debugger                      # シミュレータ起動；--robot NAME
 |---|---|
 | ![](docs/img/debugger_02_cartesian_movel.jpg) | ![](docs/img/debugger_04_teach.jpg) |
 | ![](docs/img/debugger_03_gripper_grasp.jpg) | ![](docs/img/debugger_05_diagnostics_drag.jpg) |
-
-![パラメータタブとリビジョン履歴（ライトテーマ）](docs/img/debugger_06_params_light.jpg)
 
 ---
 

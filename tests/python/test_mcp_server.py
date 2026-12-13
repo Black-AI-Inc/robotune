@@ -28,12 +28,9 @@ from mcp import Client  # noqa: E402
 from robotune.agent import ArmService  # noqa: E402
 from robotune.agent.mcp_server import build_server  # noqa: E402
 
-GRIPPER_SIM = {"gripper": {"backend": "sim"}}
-
-
 @pytest.fixture
 def svc(tmp_path):
-    s = ArmService.open(sim=True, overrides=GRIPPER_SIM, data_dir=tmp_path)
+    s = ArmService.open(sim=True, gripper="sim", data_dir=tmp_path)
     yield s
     s.close()
 
@@ -226,6 +223,10 @@ def test_mcp_tuning_loop_end_to_end(svc):
             assert sig["samples"] == 50 and len(sig["columns"]["err_j2"]) == 50
             img = await c.call_tool("plot_session", {"session": second["session"], "joints": [2]})
             assert not img.is_error and img.content[0].type == "image" and img.content[0].mime_type == "image/png"
+            sig_img = await c.call_tool("plot_session", {"session": second["session"], "joints": [2], "signals": ["err"]})
+            assert not sig_img.is_error and sig_img.content[0].mime_type == "image/png"
+            cmp_img = await c.call_tool("plot_compare", {"a": base["session"], "b": second["session"], "joints": [2]})
+            assert not cmp_img.is_error and cmp_img.content[0].mime_type == "image/png"
             hist = sc(await c.call_tool("param_history", {"limit": 5}))
             assert hist[0]["note"] == "damping" and hist[0]["experiments"]
             r = await c.call_tool("rollback", {"revision": hist[1]["id"]})

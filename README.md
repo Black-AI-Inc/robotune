@@ -18,6 +18,12 @@ Use robotune via its MCP server (`robotune-mcp`), the `robotune` CLI, or the Pyt
 
 Underneath the tuning layer is a configurable C++ real-time control loop (20–1000 Hz depending on your robot and bus) built for **joint-module arms**—motors that accept an impedance command every tick (`τ = kp·(q* − q) + kd·(q̇* − q̇) + τff`, often called "MIT mode"). It ships with RNEA dynamics, jerk-limited trajectories, IK, drag teaching, a physics simulator, and a 3D debugger GUI. The default profile targets the **Unitree R1-7A 7-DOF arm with the DEX1-1 gripper**, and new arms can be added via YAML profiles without writing C++.
 
+| Live 3D control & real-time telemetry | Parameter tuning & revision history (light theme) |
+|---|---|
+| ![](docs/img/debugger_01_joints_movej.jpg) | ![](docs/img/debugger_06_params_light.jpg) |
+
+<sub>Bundled Qt 3D debugger GUI ([more screenshots & usage](#debugger-gui)).</sub>
+
 ---
 
 ## Contents
@@ -115,7 +121,7 @@ robotune export <revision>           # export parameters as a YAML config
 | `hold` | holds still for `hold_s` | steady-state error, chatter, static model mismatch |
 | `path` | traverses user waypoints and returns | task-like multi-axis trajectories |
 
-**Features** computed per joint: tracking error, overshoot, settling time, oscillations, steady-state error, chatter, feedback torque beyond the feed-forward model, total torque effort, and gain / phase lag for sine runs. Errors are reported in mrad (1 mrad ≈ 0.057°), durations in ms, and torques in N·m. Every summary includes actionable diagnostics, such as `J2: overshoot 12.4% of the move: underdamped - raise control.kd[2] or lower control.kp[2]`.
+**Features** computed per joint: tracking error, rise time, overshoot / undershoot, settling time, oscillations and ringing frequency, estimated damping ratio, steady-state error, chatter, feedback torque beyond the feed-forward model, total torque effort, direction asymmetry, and gain / phase lag for sine runs—plus a structured semantic `diagnosis` summary (`regime`, boolean flags) and actionable hints such as `J2: overshoot 12.4% of the move, zeta~0.55: underdamped - raise control.kd[2] or lower control.kp[2]`. Errors are reported in mrad (1 mrad ≈ 0.057°), durations in ms, and torques in N·m.
 
 **Objectives** collapse these metrics into a scalar cost to minimize: `tracking` (default), `settling` (point-to-point speed), `smooth` (low chatter and effort), or custom weights like `{"settle_ms": 0.02, "overshoot_pct": 1}`.
 
@@ -185,7 +191,7 @@ For remote/Docker setups or shared sessions, launch `robotune-mcp --transport st
 |---|---|
 | core | `get_robot_info`, `get_state`, `get_motor_diagnostics`, `list_robot_profiles`, `get_events`, `connect`, `stop`, `cancel_motion`, `enable_arm`, `recover`, `reset_faults`, `disable_arm` |
 | `tuning` | `list_params`, `get_params`, `set_params`, `rollback`, `param_history`, `param_diff`, `tag_revision`, `export_params`, `run_experiment`, `tune_start`, `tune_status`, `tune_stop`, `list_searches`, `search_suggest`, `search_report` |
-| `data` | `record_start`, `record_stop`, `import_log`, `list_sessions`, `analyze_session`, `get_signals`, `compare_sessions`, `plot_session` (PNG) |
+| `data` | `record_start`, `record_stop`, `import_log`, `list_sessions`, `analyze_session`, `get_signals`, `compare_sessions`, `plot_session` (diagnostic PNG), `plot_compare` (before/after PNG) |
 | `motion` | `move_joints`, `move_to_pose`, `move_relative`, `move_to_named_pose`, `play_recording`, `forward_kinematics`, `gripper_move` / `gripper_open` / `grasp`, `save_pose` / `delete_pose` / `list_poses`, `teach_start` / `teach_stop`, `list_recordings`, `sim_place_object` |
 
 The server also exposes live resources (`robotune://robot/info`, `.../state`, `.../urdf`, `robotune://poses`, `robotune://tuning/params`, `.../history`) and built-in prompts (`tune_joint`, `diagnose_tracking`, `pick_and_place`). Long-running motions and experiments stream progress notifications, and cancelling a request immediately halts or brakes the arm.
@@ -234,6 +240,7 @@ robotune [--hardware] experiment --experiment step --joints 2 --amplitude 10
 robotune [--hardware] tune --param control.kp:2:100:400 --param control.ki:0:5 --budget 20
 robotune [--hardware] history | export       # inspect revision history or export a YAML config
 robotune analyze log.csv                     # inspect logs from robotune or external controllers
+robotune plot log.csv [--compare b.csv]      # interactive HTML report (or --out fig.png)
 ```
 
 **Analyzing external logs.** `robotune analyze`, the `import_log` MCP tool, and `robotune.tuning.read_csv` accept any CSV / TSV containing timestamps plus measured and target joint positions—such as PlotJuggler exports, rosbag CSVs, or logs from your existing controller.
@@ -474,8 +481,6 @@ Motion calls return `True` / `False` with details in `arm.last_error`, or raise 
 
 ## Debugger GUI
 
-![debugger](docs/img/debugger_01_joints_movej.jpg)
-
 ```bash
 pip install ".[debugger]"
 sudo apt install -y libxcb-cursor0     # required by Qt on Ubuntu
@@ -495,8 +500,6 @@ Connecting, enabling, and disabling hardware always prompt for confirmation.
 |---|---|
 | ![](docs/img/debugger_02_cartesian_movel.jpg) | ![](docs/img/debugger_04_teach.jpg) |
 | ![](docs/img/debugger_03_gripper_grasp.jpg) | ![](docs/img/debugger_05_diagnostics_drag.jpg) |
-
-![Parameters tab and revision history (light theme)](docs/img/debugger_06_params_light.jpg)
 
 ---
 

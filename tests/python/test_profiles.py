@@ -181,7 +181,7 @@ def test_user_config_path_follows_xdg(tmp_path, monkeypatch):
 
 def test_added_robots_sim_and_emulated():
     for robot, dof in (("agilex_piper", 6), ("openarm_v1", 7), ("i2rt_yam", 6)):
-        core, cfg = load_config(robot)
+        core, cfg = load_config(robot=robot)
         assert core.dof == dof
         assert cfg["gripper"]["backend"] != "none"
         with Arm(robot=robot, sim=True) as arm:

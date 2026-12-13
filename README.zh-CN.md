@@ -18,6 +18,12 @@ robotune 让 AI 智能体（Claude、Cursor 或任何 MCP 客户端）、脚本�
 
 调优层之下是一个可配置频率的 C++ 实时控制环（20–1000 Hz，依机械臂与总线而定），面向由**关节模组**组成的机械臂。关节模组指接受阻抗指令（`τ = kp·(q* − q) + kd·(q̇* − q̇) + τff`，常称"MIT 模式"）的电机。它包括动力学、加加速度受限轨迹、逆解、拖动示教、仿真器和调试上位机。默认机器人是 **Unitree R1-7A 七轴机械臂 + DEX1-1 夹爪**。其他机械臂只需添加一个配置档，不用写代码。
 
+| 3D 实时视图与曲线监视 | 参数调节与版本历史（浅色主题） |
+|---|---|
+| ![](docs/img/debugger_01_joints_movej.jpg) | ![](docs/img/debugger_06_params_light.jpg) |
+
+<sub>内置 Qt 3D 调试上位机（[更多截图与用法](#调试上位机)）。</sub>
+
 ---
 
 ## 目录
@@ -115,7 +121,7 @@ robotune export <revision>           # 把参数导出为配置文件
 | `hold` | 静止 `hold_s` 秒 | 稳态误差、抖动、静止时的模型偏差 |
 | `path` | 经过你给的路点再返回 | 接近实际任务的动作 |
 
-**特征**（每个关节）：跟踪误差、超调、调节时间、振荡、稳态误差、抖动、反馈环在模型之外额外施加的力矩、力矩用量，以及正弦实验的增益 / 相位。误差单位为 mrad（1 mrad = 0.057°），时间为 ms，力矩为 N·m。结果附带文字观察，例如 `J2: overshoot 12.4% of the move: underdamped - raise control.kd[2] or lower control.kp[2]`。
+**特征**（每个关节）：跟踪误差、上升时间、超调 / 欠冲、调节时间、振荡次数与振铃频率、估计阻尼比、稳态误差、抖动、反馈环在模型之外额外施加的力矩、力矩用量、正反方向非对称性，以及正弦实验的增益 / 相位。同时输出结构化的 `diagnosis` 语义判定（响应类型与状态标志）及文字诊断，例如 `J2: overshoot 12.4% of the move, zeta~0.55: underdamped - raise control.kd[2] or lower control.kp[2]`。误差单位为 mrad（1 mrad = 0.057°），时间为 ms，力矩为 N·m。
 
 **目标函数**把特征合成一个要最小化的代价：`tracking`（默认）、`settling`（点到点）、`smooth`（抖动和力矩小），或自定义权重，如 `{"settle_ms": 0.02, "overshoot_pct": 1}`。
 
@@ -185,7 +191,7 @@ robotune-mcp --transport streamable-http --http-port 8765   # 在 127.0.0.1 提�
 |---|---|
 | core | `get_robot_info`、`get_state`、`get_motor_diagnostics`、`list_robot_profiles`、`get_events`、`connect`、`stop`、`cancel_motion`、`enable_arm`、`recover`、`reset_faults`、`disable_arm` |
 | `tuning` | `list_params`、`get_params`、`set_params`、`rollback`、`param_history`、`param_diff`、`tag_revision`、`export_params`、`run_experiment`、`tune_start`、`tune_status`、`tune_stop`、`list_searches`、`search_suggest`、`search_report` |
-| `data` | `record_start`、`record_stop`、`import_log`、`list_sessions`、`analyze_session`、`get_signals`、`compare_sessions`、`plot_session`（PNG） |
+| `data` | `record_start`、`record_stop`、`import_log`、`list_sessions`、`analyze_session`、`get_signals`、`compare_sessions`、`plot_session`（多面板诊断 PNG）、`plot_compare`（前后对比 PNG） |
 | `motion` | `move_joints`、`move_to_pose`、`move_relative`、`move_to_named_pose`、`play_recording`、`forward_kinematics`、`gripper_move` / `gripper_open` / `grasp`、`save_pose` / `delete_pose` / `list_poses`、`teach_start` / `teach_stop`、`list_recordings`、`sim_place_object` |
 
 服务还提供实时资源（`robotune://robot/info`、`.../state`、`.../urdf`、`robotune://poses`、`robotune://tuning/params`、`.../history`）和内置提示词（`tune_joint`、`diagnose_tracking`、`pick_and_place`）。长耗时运动与实验会持续推送进度，取消请求会立即制停机械臂。
@@ -234,6 +240,7 @@ robotune [--hardware] experiment --experiment step --joints 2 --amplitude 10
 robotune [--hardware] tune --param control.kp:2:100:400 --param control.ki:0:5 --budget 20
 robotune [--hardware] history | export       # 参数版本；导出为配置文件
 robotune analyze log.csv                     # 日志的特征（robotune 或其他工具的日志）
+robotune plot log.csv [--compare b.csv]      # 生成交互式 HTML 报告（或 --out fig.png 导出 PNG）
 ```
 
 **其他工具的日志**。`robotune analyze`、MCP 工具 `import_log` 和 `robotune.tuning.read_csv` 可以读取任意 CSV / TSV，只要包含时间列，以及每个关节的实测位置和目标位置，例如 PlotJuggler 或 rosbag 的导出，或之前所用控制器的日志。
@@ -474,8 +481,6 @@ cp -r $(python -c "import robotune, pathlib; print(pathlib.Path(robotune.__file_
 
 ## 调试上位机
 
-![debugger](docs/img/debugger_01_joints_movej.jpg)
-
 ```bash
 pip install ".[debugger]"
 sudo apt install -y libxcb-cursor0     # Ubuntu 上 Qt 需要
@@ -495,8 +500,6 @@ robotune-debugger                      # 仿真器；--robot NAME、--hardware�
 |---|---|
 | ![](docs/img/debugger_02_cartesian_movel.jpg) | ![](docs/img/debugger_04_teach.jpg) |
 | ![](docs/img/debugger_03_gripper_grasp.jpg) | ![](docs/img/debugger_05_diagnostics_drag.jpg) |
-
-![参数页与版本历史（浅色主题）](docs/img/debugger_06_params_light.jpg)
 
 ---
 

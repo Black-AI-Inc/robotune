@@ -12,6 +12,7 @@ Plus faults seen in the log and plain-language observations with the parameter m
 """
 from __future__ import annotations
 
+import math
 from typing import Dict, List, Optional, Sequence
 
 import numpy as np
@@ -151,8 +152,11 @@ def _joint_metrics(log: LogData, i: int, enabled: np.ndarray, rate: float, tau_f
         if len(w) < 3:
             continue
         sgn = np.sign(travel)
+        start_q = qr[max(a - 1, 0)]
         target = qr[b]
+        rise_ms = _rise_time_ms(t, q, enabled, a, int(w[-1]), start_q, sgn, abs(travel))
         over = max(0.0, float(np.max(sgn * (q[w] - target))))
+        end_short = max(0.0, float(sgn * (target - q[w[-1]])))
         band = max(0.02 * abs(travel), 1e-3)
         outside = np.abs(q[w] - target) > band
         settled = not outside[-1]
@@ -160,14 +164,26 @@ def _joint_metrics(log: LogData, i: int, enabled: np.ndarray, rate: float, tau_f
         ew = q[w] - target
         big = ew[np.abs(ew) > band / 2]
         crossings = int(np.sum(np.diff(np.sign(big)) != 0)) if len(big) > 1 else 0
+        ring_f = None
+        if crossings >= 2 and len(w) >= 12:
+            f_dom, amp_dom = _dominant_freq(ew, rate)
+            if f_dom is not None and amp_dom >= band / 4:
+                ring_f = _r(f_dom, 2)
         steps.append({"t_s": _r(t[a], 3), "travel_deg": _r(np.degrees(travel), 2),
-                      "overshoot_pct": _r(over / abs(travel) * 100, 2), "settle_ms": _r(settle * 1e3, 0),
-                      "settled": bool(settled), "oscillations": crossings // 2,
+                      "direction": "+" if sgn > 0 else "-", "rise_ms": rise_ms,
+                      "overshoot_pct": _r(over / abs(travel) * 100, 2),
+                      "undershoot_pct": _r(end_short / abs(travel) * 100, 2),
+                      "settle_ms": _r(settle * 1e3, 0), "settled": bool(settled),
+                      "oscillations": crossings // 2, "ringing_hz": ring_f,
                       "end_err_mrad": _r(abs(q[w[-1]] - target) * 1e3)})
     if steps:
         m["steps"] = steps
         m["overshoot_pct"] = max(s["overshoot_pct"] for s in steps)
+        m["undershoot_pct"] = max(s["undershoot_pct"] for s in steps)
         m["settle_ms"] = max(s["settle_ms"] for s in steps)
+        rises = [s["rise_ms"] for s in steps if s["rise_ms"] is not None]
+        if rises:
+            m["rise_ms"] = max(rises)
         m["oscillations"] = max(s["oscillations"] for s in steps)
         m["unsettled_steps"] = sum(1 for s in steps if not s["settled"])
 
@@ -196,23 +212,122 @@ def _joint_metrics(log: LogData, i: int, enabled: np.ndarray, rate: float, tau_f
             h = aq / ar
             m["sine"] = {"freq_hz": f, "gain_db": _r(20 * np.log10(max(abs(h), 1e-9)), 2),
                          "phase_lag_deg": _r(-np.degrees(np.angle(h)), 2)}
+    m["diagnosis"] = _diagnose(m, steps, len(log.t) > 0 and bool(np.isin(log.state, FAULT).any()))
     return m
+
+
+def _rise_time_ms(t: np.ndarray, q: np.ndarray, enabled: np.ndarray, a: int, end_idx: int, start_q: float,
+                  sgn: float, abs_travel: float) -> Optional[float]:
+    seg = np.arange(a, end_idx + 1)
+    seg = seg[enabled[seg]]
+    if len(seg) < 2 or abs_travel <= 0:
+        return None
+    prog = sgn * (q[seg] - start_q)
+    i10 = np.flatnonzero(prog >= 0.1 * abs_travel)
+    if not len(i10):
+        return None
+    i90 = np.flatnonzero(prog[i10[0]:] >= 0.9 * abs_travel)
+    if not len(i90):
+        return None
+    return _r(max(0.0, float(t[seg[i10[0] + i90[0]]] - t[seg[i10[0]]])) * 1e3, 0)
+
+
+def _damping_ratio(overshoot_pct: Optional[float], steps: List[dict]) -> Optional[float]:
+    if not steps or overshoot_pct is None:
+        return None
+    if 0.5 < overshoot_pct < 100.0:
+        ln_r = math.log(overshoot_pct / 100.0)
+        return _r(-ln_r / math.sqrt(math.pi ** 2 + ln_r ** 2), 2)
+    if overshoot_pct <= 0.5 and all(s["settled"] for s in steps):
+        return 1.0
+    return None
+
+
+def _asymmetry(steps: List[dict]) -> Optional[dict]:
+    pos = [s for s in steps if s["direction"] == "+"]
+    neg = [s for s in steps if s["direction"] == "-"]
+    if not pos or not neg:
+        return None
+    ov_p, ov_n = max(s["overshoot_pct"] for s in pos), max(s["overshoot_pct"] for s in neg)
+    un_p, un_n = max(s["undershoot_pct"] for s in pos), max(s["undershoot_pct"] for s in neg)
+    st_p, st_n = max(s["settle_ms"] for s in pos), max(s["settle_ms"] for s in neg)
+    if abs(ov_p - ov_n) > 5.0 or abs(un_p - un_n) > 5.0 or abs(st_p - st_n) > max(150.0, 0.35 * max(st_p, st_n)):
+        return {"pos_overshoot_pct": ov_p, "neg_overshoot_pct": ov_n,
+                "pos_settle_ms": st_p, "neg_settle_ms": st_n}
+    return None
+
+
+def _diagnose(m: dict, steps: List[dict], faulted: bool) -> dict:
+    ov, un, osc = m.get("overshoot_pct"), m.get("undershoot_pct"), m.get("oscillations")
+    has_ov = bool(ov is not None and ov > 2.0)
+    has_un = bool(un is not None and un > 2.0 and not has_ov)
+    has_ring = bool(osc is not None and osc >= 2)
+    ring_freqs = [s["ringing_hz"] for s in steps if s.get("ringing_hz") is not None]
+    rest_osc = bool(m.get("rest_osc_amp_mrad") is not None and m["rest_osc_amp_mrad"] > 1.0)
+    chatter = bool(m.get("rest_vel_noise_mrad_s") is not None and m["rest_vel_noise_mrad_s"] > 20)
+    ff_sat = bool((m.get("ff_clipped_pct") or 0) > 1)
+    mismatch = bool(m.get("rest_tau_pd_mean_nm") is not None and abs(m["rest_tau_pd_mean_nm"]) > 0.3)
+    asym = _asymmetry(steps)
+    re = abs(m["rest_err_mean_mrad"]) if m.get("rest_err_mean_mrad") is not None else 0.0
+    if faulted:
+        regime = "faulted"
+    elif ff_sat:
+        regime = "saturated"
+    elif (ov is not None and ov > 10.0) or has_ring:
+        regime = "underdamped"
+    elif chatter:
+        regime = "chatter"
+    elif rest_osc:
+        regime = "oscillatory_at_rest"
+    elif has_ov:
+        regime = "underdamped"
+    elif has_un or (m.get("unsettled_steps") and re > 2.0):
+        regime = "stiction" if re > 2.0 else "overdamped"
+    elif (m.get("settle_ms") or 0) > 400 or m.get("unsettled_steps"):
+        regime = "overdamped"
+    elif re > 2.0:
+        regime = "steady_state_offset"
+    else:
+        regime = "well_damped"
+    return {
+        "regime": regime,
+        "overshoot": has_ov,
+        "undershoot": has_un,
+        "ringing": has_ring,
+        "ringing_hz": max(ring_freqs) if ring_freqs else None,
+        "damping_ratio": _damping_ratio(ov, steps),
+        "rest_oscillation": rest_osc,
+        "chatter": chatter,
+        "ff_saturation": ff_sat,
+        "model_mismatch": mismatch,
+        "direction_asymmetry": asym is not None,
+    }
 
 
 def _observe(m: dict, params: dict, i: int) -> List[str]:
     """Heuristic findings with the parameter to look at (index i, 0-based)."""
     j = i + 1
     obs = []
-    ov, osc = m.get("overshoot_pct"), m.get("oscillations")
+    ov, un, osc = m.get("overshoot_pct"), m.get("undershoot_pct"), m.get("oscillations")
+    diag = m.get("diagnosis") or {}
+    zeta = diag.get("damping_ratio")
+    ztxt = f", zeta~{zeta:g}" if zeta is not None and zeta < 0.99 else ""
     if ov is not None and ov > 10:
-        obs.append(f"overshoot {ov:g}% of the move: underdamped - raise control.kd[{j}] or lower control.kp[{j}]")
+        obs.append(f"overshoot {ov:g}% of the move{ztxt}: underdamped - raise control.kd[{j}] or lower control.kp[{j}]")
     elif osc is not None and osc >= 2:
-        obs.append(f"rings {osc} times after a move: raise control.kd[{j}]")
+        hz = f" at {diag['ringing_hz']:g} Hz" if diag.get("ringing_hz") else ""
+        obs.append(f"rings {osc} times{hz} after a move: raise control.kd[{j}]")
+    if un is not None and un > 2.0 and (ov or 0) <= 2.0:
+        obs.append(f"falls short by {un:g}% (undershoot / stiction): raise control.kp[{j}], control.ki, or friction.coulomb[{j}]")
     if m.get("settle_ms") is not None and m["settle_ms"] > 400 and (ov or 0) < 2:
         obs.append(f"slow settling ({m['settle_ms']:g} ms) without overshoot: raise control.kp[{j}] "
                    "(or control.ki for the last milliradians)")
     if m.get("unsettled_steps"):
         obs.append(f"{m['unsettled_steps']} move(s) did not settle within {POST_WINDOW_S:g} s")
+    asym = _asymmetry(m.get("steps") or [])
+    if asym is not None:
+        obs.append(f"asymmetric +/- response (pos overshoot {asym['pos_overshoot_pct']:g}% vs neg "
+                   f"{asym['neg_overshoot_pct']:g}%): check gravity compensation or payload")
     if m.get("rest_osc_amp_mrad") is not None and m["rest_osc_amp_mrad"] > 1.0:
         obs.append(f"sustained oscillation at rest, {m['rest_osc_hz']:g} Hz / {m['rest_osc_amp_mrad']:g} mrad: "
                    f"lower control.kp[{j}] or control.ki, or raise control.kd[{j}]")
